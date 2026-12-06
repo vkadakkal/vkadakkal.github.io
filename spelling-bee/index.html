@@ -97,6 +97,8 @@ summary{cursor:pointer;font-weight:650}
 <label><input id="only-tagged" type="checkbox" style="width:auto;min-height:auto;margin:0"> Show tagged words only</label>
 <ul id="focus-list" aria-label="Study words"></ul>
 <p id="focus-empty" hidden>No matching words.</p>
+<button id="sync-focus" type="button">Sync focus words</button>
+<p id="focus-sync-status" hidden></p>
 </details>
 <details id="settings">
 <summary>Google Sheets setup</summary>
@@ -482,14 +484,16 @@ async function syncSheet() {
       persist();
       refreshReview();
       message("sync-status", pending.length ? "Practice saved here. Google Sheets sync is pending." : "Synced with Google Sheets.");
+      return true;
     } catch {
       message("sync-status", "Google Sheets sync is unavailable. This browser will keep practice for retry.");
       byId("retry").hidden = false;
+      return false;
     } finally {
       byId("start").disabled = false;
     }
   })();
-  try { await syncInProgress; }
+  try { return await syncInProgress; }
   finally { syncInProgress = null; }
 }
 function logResult(word, result) {
@@ -604,7 +608,32 @@ byId("focus-search").addEventListener("input", renderFocusWords);
 byId("only-tagged").addEventListener("change", renderFocusWords);
 byId("focus-list").addEventListener("change", event => {
   const { value, checked } = event.target;
-  if (wordBank.has(value)) logResult(value, checked ? "focus_on" : "focus_off");
+  if (wordBank.has(value)) {
+    message("focus-sync-status", "");
+    logResult(value, checked ? "focus_on" : "focus_off");
+  }
+});
+byId("sync-focus").addEventListener("click", async () => {
+  if (!sheetEndpoint) {
+    message("focus-sync-status", "Connect Google Sheets below to sync focus words.");
+    byId("settings").open = true;
+    byId("sheet-endpoint").focus();
+    return;
+  }
+  byId("sync-focus").disabled = true;
+  message("focus-sync-status", "Syncing focus words…");
+  try {
+    let synced = await syncSheet();
+    const hasPendingTags = () => pending.some(row => row.result === "focus_on" || row.result === "focus_off");
+    // A tag may have been changed while an earlier sync was writing its batch.
+    if (synced && hasPendingTags()) synced = await syncSheet();
+    const status = !synced ? "Could not sync focus words. Try again when Google Sheets is available."
+      : hasPendingTags() ? "Some focus changes are still waiting to sync."
+      : "Focus words synced with Google Sheets.";
+    message("focus-sync-status", status);
+  } finally {
+    byId("sync-focus").disabled = false;
+  }
 });
 byId("start").addEventListener("click", () => {
   const tagged = words.filter(entry => focusWords.has(entry.word));
