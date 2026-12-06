@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spelling Bee Practice</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,sans-serif;color:#202c26;background:#f7f8ed;line-height:1.5}
+*{box-sizing:border-box}
+body{margin:0;padding:clamp(1rem,5vw,4rem) 1rem}
+main{max-width:42rem;margin:auto}
+header{border-top:6px solid #e5ac2e;padding:1.5rem 0}
+h1,h2,p{margin:0 0 .8rem}
+h1{font-size:clamp(2.2rem,7vw,3.6rem);line-height:1.05;letter-spacing:-.045em}
+section{background:white;border:1px solid #dce2d4;border-radius:1.2rem;padding:clamp(1.2rem,5vw,2.3rem);box-shadow:0 12px 40px #243d2110}
+button,input{font:inherit;border-radius:.55rem;min-height:44px}
+button{cursor:pointer;padding:.55rem .9rem;border:1px solid #789384;background:white;color:#203c31;font-weight:650}
+button.primary{background:#244c3c;color:white;border-color:#244c3c}
+button:hover{filter:brightness(.94)}
+:focus-visible{outline:3px solid #ae6711;outline-offset:3px}
+input{width:100%;border:1px solid #789384;padding:.55rem .75rem;margin:.3rem 0 .8rem}
+label{font-weight:650}
+progress{width:100%;accent-color:#39745a;margin-bottom:1.1rem}
+.controls{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
+#clue,#feedback{white-space:pre-line}
+#clue:not(:empty),#feedback:not(:empty){background:#f5f7ed;padding:.8rem 1rem;border-radius:.6rem}
+#notice,#audio-message,#review-count{color:#465b50}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Spelling Bee Practice</h1><p>Listen, spell, and review. Each quiz has 25 words.</p></header>
+<p id="notice" role="status" hidden></p>
+<p id="sync-status" role="status"></p>
+<button id="retry" type="button" hidden>Retry Google Sheets sync</button>
+<section id="home" aria-labelledby="home-title">
+<h2 id="home-title" tabindex="-1">Ready to practice?</h2>
+<p id="intro">Words from the fifth through eighth grade study lists.</p>
+<p id="review-count"></p>
+<details id="settings">
+<summary>Google Sheets setup</summary>
+<form id="sheet-setup">
+<label for="sheet-endpoint">SheetDB API URL</label>
+<input id="sheet-endpoint" type="password" placeholder="https://sheetdb.io/api/v1/…" autocomplete="off" required>
+<button type="submit">Connect Google Sheets</button>
+</form>
+</details>
+<button id="start" class="primary" disabled>Start quiz</button>
+</section>
+<section id="quiz" aria-labelledby="position" hidden>
+<h2 id="position" tabindex="-1"></h2>
+<progress id="progress" max="25" value="0" aria-label="Questions answered"></progress>
+<div class="controls">
+<button id="listen" type="button">Hear word</button>
+<button id="hint" type="button">Get a clue</button>
+</div>
+<p id="audio-message" role="status" hidden></p>
+<p id="clue" aria-live="polite" hidden></p>
+<form id="answer-form">
+<label for="answer">Your spelling</label>
+<input id="answer" required autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+<div class="controls">
+<button class="primary">Check spelling</button>
+<button id="reveal" type="button">Show spelling</button>
+</div>
+</form>
+<p id="feedback" role="status" hidden></p>
+<div id="after" class="controls" hidden>
+<button id="next" class="primary" type="button">Next word</button>
+<button id="letters" type="button">Hear each letter</button>
+</div>
+</section>
+</main>
+<script type="application/json" id="word-bank">[{"word":"Halloween","spellings":["Halloween"],"role":"noun"},{"word":"compliment","spellings":["compliment"],"role":"verb","definition":"To praise someone."},{"word":"compromise","spellings":["compromise"],"role":"verb"},{"word":"incident","spellings":["incident"],"role":"noun"},{"word":"Japanese","spellings":["Japanese"],"role":"adjective"},{"word":"investment","spellings":["investment"],"role":"noun"},{"word":"bifocals","spellings":["bifocals"],"role":"plural noun"},{"word":"cutlery","spellings":["cutlery"],"role":"noun"},{"word":"chisel","spellings":["chisel"],"role":"noun","definition":"A cutting tool used to shape wood or stone."},{"word":"fundraiser","spellings":["fundraiser"],"role":"noun"},{"word":"geologist","spellings":["geologist"],"role":"noun"},{"word":"bellowed","spellings":["bellowed"],"role":"verb"},{"word":"organism","spellings":["organism"],"role":"noun"},{"word":"quail","spellings":["quail"],"role":"noun","definition":"A small game bird."},{"word":"atmosphere","spellings":["atmosphere"],"role":"noun"},{"word":"disappointment","spellings":["disappointment"],"role":"noun"},{"word":"truant","spellings":["truant"],"role":"adjective"},{"word":"pamphlet","spellings":["pamphlet"],"role":"noun"},{"word":"helium","spellings":["helium"],"role":"noun"},{"word":"suggested","spellings":["suggested"],"role":"verb"},{"word":"chimpanzees","spellings":["chimpanzees"],"role":"plural noun"},{"word":"desperate","spellings":["desperate"],"role":"adjective"},{"word":"annoyance","spellings":["annoyance"],"role":"noun"},{"word":"interruption","spellings":["interruption"],"role":"noun"},{"word":"concentrate","spellings":["concentrate"],"role":"verb"},{"word":"piñata","spellings":["piñata"],"role":"noun"},{"word":"territory","spellings":["territory"],"role":"noun"},{"word":"stragglers","spellings":["stragglers"],"role":"plural noun"},{"word":"albino","spellings":["albino"],"role":"noun"},{"word":"ridiculous","spellings":["ridiculous"],"role":"adjective"},{"word":"monorail","spellings":["monorail"],"role":"noun"},{"word":"exploratory","spellings":["exploratory"],"role":"adjective"},{"word":"indigo","spellings":["indigo"],"role":"noun"},{"word":"bratwurst","spellings":["bratwurst"],"role":"noun"},{"word":"alphabetical","spellings":["alphabetical"],"role":"adjective"},{"word":"integrity","spellings":["integrity"],"role":"noun"},{"word":"Oregon","spellings":["Oregon"],"role":"noun"},{"word":"rebuttal","spellings":["rebuttal"],"role":"noun"},{"word":"prejudice","spellings":["prejudice"],"role":"noun"},{"word":"solidarity","spellings":["solidarity"],"role":"noun"},{"word":"calico","spellings":["calico"],"role":"noun"},{"word":"sputnik","spellings":["sputnik"],"role":"noun"},{"word":"cartridge","spellings":["cartridge"],"role":"noun"},{"word":"segregation","spellings":["segregation"],"role":"noun"},{"word":"tortillas","spellings":["tortillas"],"role":"plural noun"},{"word":"civilian","spellings":["civilian"],"role":"noun"},{"word":"fertilizer","spellings":["fertilizer","fertiliser"],"role":"noun"},{"word":"apprentice","spellings":["apprentice"],"role":"noun"},{"word":"synthetic","spellings":["synthetic"],"role":"adjective"},{"word":"Caesar","spellings":["Caesar"],"role":"noun","definition":"A title for a Roman emperor."},{"word":"sorceress","spellings":["sorceress"],"role":"noun"},{"word":"glamorous","spellings":["glamorous"],"role":"adjective"},{"word":"salamanders","spellings":["salamanders"],"role":"plural noun"},{"word":"suspension","spellings":["suspension"],"role":"noun"},{"word":"singularity","spellings":["singularity"],"role":"noun"},{"word":"fictitious","spellings":["fictitious"],"role":"adjective"},{"word":"convertible","spellings":["convertible"],"role":"noun"},{"word":"snarkiness","spellings":["snarkiness"],"role":"noun"},{"word":"battalion","spellings":["battalion"],"role":"noun"},{"word":"collateral","spellings":["collateral"],"role":"adjective"},{"word":"initiation","spellings":["initiation"],"role":"noun"},{"word":"mascara","spellings":["mascara"],"role":"noun"},{"word":"perimeter","spellings":["perimeter"],"role":"noun"},{"word":"precedent","spellings":["precedent"],"role":"noun","definition":"An earlier decision that guides later decisions."},{"word":"materialize","spellings":["materialize","materialise"],"role":"verb"},{"word":"magnesium","spellings":["magnesium"],"role":"noun"},{"word":"meticulous","spellings":["meticulous"],"role":"adjective"},{"word":"haddock","spellings":["haddock"],"role":"noun"},{"word":"hypothermia","spellings":["hypothermia"],"role":"noun"},{"word":"optometrist","spellings":["optometrist"],"role":"noun"},{"word":"megahertz","spellings":["megahertz"],"role":"noun"},{"word":"cosmodrome","spellings":["cosmodrome"],"role":"noun"},{"word":"arthritis","spellings":["arthritis"],"role":"noun"},{"word":"schnauzer","spellings":["schnauzer"],"role":"noun"},{"word":"insurrection","spellings":["insurrection"],"role":"noun"},{"word":"regolith","spellings":["regolith"],"role":"noun"},{"word":"pentathlete","spellings":["pentathlete"],"role":"noun"},{"word":"persnickety","spellings":["persnickety"],"role":"adjective"},{"word":"fascism","spellings":["fascism"],"role":"noun"},{"word":"pheasants","spellings":["pheasants"],"role":"plural noun"},{"word":"predecessor","spellings":["predecessor"],"role":"noun"},{"word":"Senegal","spellings":["Senegal"],"role":"geographical entry"},{"word":"reservoir","spellings":["reservoir"],"role":"noun"},{"word":"duende","spellings":["duende"],"role":"noun"},{"word":"conscious","spellings":["conscious"],"role":"adjective"},{"word":"Polaroid","spellings":["Polaroid"],"role":"noun"},{"word":"carrion","spellings":["carrion"],"role":"noun"},{"word":"matrilineal","spellings":["matrilineal"],"role":"adjective"},{"word":"piteously","spellings":["piteously"],"role":"adverb"},{"word":"arnica","spellings":["arnica"],"role":"noun"},{"word":"elliptical","spellings":["elliptical"],"role":"adjective"},{"word":"glaucoma","spellings":["glaucoma"],"role":"noun"},{"word":"iridium","spellings":["iridium"],"role":"noun"},{"word":"adrenaline","spellings":["adrenaline"],"role":"noun"},{"word":"cemetery","spellings":["cemetery"],"role":"noun"},{"word":"staccato","spellings":["staccato"],"role":"adjective"},{"word":"rendezvous","spellings":["rendezvous"],"role":"noun"},{"word":"romerillo","spellings":["romerillo"],"role":"noun"},{"word":"dachshund","spellings":["dachshund"],"role":"noun"},{"word":"Aeolus","spellings":["Aeolus"],"role":"noun","definition":"The keeper of the winds in Greek mythology."},{"word":"newt","spellings":["newt"],"role":"noun"},{"word":"thrummed","spellings":["thrummed"],"role":"verb"},{"word":"embankment","spellings":["embankment"],"role":"noun"},{"word":"lapels","spellings":["lapels"],"role":"plural noun"},{"word":"generosity","spellings":["generosity"],"role":"noun"},{"word":"burnished","spellings":["burnished"],"role":"verb"},{"word":"mortar","spellings":["mortar"],"role":"noun","definition":"A material used to hold bricks or stones together."},{"word":"unrelenting","spellings":["unrelenting"],"role":"adjective"},{"word":"wallowing","spellings":["wallowing"],"role":"verb"},{"word":"imperial","spellings":["imperial"],"role":"adjective"},{"word":"persistent","spellings":["persistent"],"role":"adjective"},{"word":"arsonists","spellings":["arsonists"],"role":"plural noun"},{"word":"mewling","spellings":["mewling"],"role":"verb"},{"word":"generator","spellings":["generator"],"role":"noun"},{"word":"dominion","spellings":["dominion"],"role":"noun"},{"word":"authority","spellings":["authority"],"role":"noun"},{"word":"panoramic","spellings":["panoramic"],"role":"adjective"},{"word":"doberman","spellings":["doberman"],"role":"noun"},{"word":"lemmings","spellings":["lemmings"],"role":"plural noun"},{"word":"decisively","spellings":["decisively"],"role":"adverb"},{"word":"gauntlets","spellings":["gauntlets"],"role":"plural noun"},{"word":"inanimate","spellings":["inanimate"],"role":"adjective"},{"word":"frequency","spellings":["frequency"],"role":"noun"},{"word":"auditory","spellings":["auditory"],"role":"adjective"},{"word":"appetizing","spellings":["appetizing"],"role":"adjective"},{"word":"sentinels","spellings":["sentinels"],"role":"plural noun"},{"word":"blithely","spellings":["blithely"],"role":"adverb"},{"word":"self-sufficient","spellings":["self-sufficient"],"role":"adjective"},{"word":"prospective","spellings":["prospective"],"role":"adjective"},{"word":"subscription","spellings":["subscription"],"role":"noun"},{"word":"tenuous","spellings":["tenuous"],"role":"adjective"},{"word":"conspicuous","spellings":["conspicuous"],"role":"adjective"},{"word":"preconception","spellings":["preconception"],"role":"noun"},{"word":"procession","spellings":["procession"],"role":"noun"},{"word":"saxophone","spellings":["saxophone"],"role":"noun"},{"word":"perpendicular","spellings":["perpendicular"],"role":"adjective"},{"word":"hemisphere","spellings":["hemisphere"],"role":"noun"},{"word":"seminal","spellings":["seminal"],"role":"adjective"},{"word":"canter","spellings":["canter"],"role":"verb","definition":"A pace between a trot and a gallop."},{"word":"torrential","spellings":["torrential"],"role":"adjective"},{"word":"reluctance","spellings":["reluctance"],"role":"noun"},{"word":"consulate","spellings":["consulate"],"role":"noun"},{"word":"cuisine","spellings":["cuisine"],"role":"noun"},{"word":"sauntered","spellings":["sauntered"],"role":"verb"},{"word":"propeller","spellings":["propeller"],"role":"noun"},{"word":"modish","spellings":["modish"],"role":"adjective"},{"word":"influenza","spellings":["influenza"],"role":"noun"},{"word":"juniper","spellings":["juniper"],"role":"noun"},{"word":"settee","spellings":["settee"],"role":"noun"},{"word":"unconscious","spellings":["unconscious"],"role":"adjective"},{"word":"odorant","spellings":["odorant","odourant"],"role":"adjective"},{"word":"palazzo","spellings":["palazzo"],"role":"noun"},{"word":"finesse","spellings":["finesse"],"role":"noun"},{"word":"foliage","spellings":["foliage"],"role":"noun"},{"word":"crocheted","spellings":["crocheted"],"role":"verb"},{"word":"irrelevant","spellings":["irrelevant"],"role":"adjective"},{"word":"curriculum","spellings":["curriculum"],"role":"noun"},{"word":"quizzically","spellings":["quizzically"],"role":"adverb"},{"word":"apologetic","spellings":["apologetic"],"role":"adjective"},{"word":"diplomatically","spellings":["diplomatically"],"role":"adverb"},{"word":"enigmatic","spellings":["enigmatic"],"role":"adjective"},{"word":"increments","spellings":["increments"],"role":"plural noun"},{"word":"Delaware","spellings":["Delaware"],"role":"geographical entry"},{"word":"calibrate","spellings":["calibrate"],"role":"verb"},{"word":"hypothesis","spellings":["hypothesis"],"role":"noun"},{"word":"reassurance","spellings":["reassurance"],"role":"noun"},{"word":"undulating","spellings":["undulating"],"role":"adjective"},{"word":"credenza","spellings":["credenza"],"role":"noun"},{"word":"comprehensible","spellings":["comprehensible"],"role":"adjective"},{"word":"protectorate","spellings":["protectorate"],"role":"noun"},{"word":"brazier","spellings":["brazier","brasier"],"role":"noun"},{"word":"phenomenon","spellings":["phenomenon"],"role":"noun"},{"word":"trenchant","spellings":["trenchant"],"role":"adjective"},{"word":"pulmonary","spellings":["pulmonary"],"role":"adjective"},{"word":"phantasmal","spellings":["phantasmal"],"role":"adjective"},{"word":"alleviate","spellings":["alleviate"],"role":"verb"},{"word":"despondent","spellings":["despondent"],"role":"adjective"},{"word":"approximation","spellings":["approximation"],"role":"noun"},{"word":"arachnid","spellings":["arachnid"],"role":"noun"},{"word":"legation","spellings":["legation"],"role":"noun"},{"word":"echolocation","spellings":["echolocation"],"role":"noun"},{"word":"censers","spellings":["censers"],"role":"plural noun"},{"word":"affinities","spellings":["affinities"],"role":"plural noun"},{"word":"diffidence","spellings":["diffidence"],"role":"noun"},{"word":"conflagration","spellings":["conflagration"],"role":"noun"},{"word":"pathologically","spellings":["pathologically"],"role":"adverb"},{"word":"embodiment","spellings":["embodiment"],"role":"noun"},{"word":"butane","spellings":["butane"],"role":"noun"},{"word":"thermotaxis","spellings":["thermotaxis"],"role":"noun"},{"word":"glycerin","spellings":["glycerin","glycerine"],"role":"noun"},{"word":"porpoises","spellings":["porpoises"],"role":"plural noun"},{"word":"cataract","spellings":["cataract"],"role":"noun"},{"word":"inaugurate","spellings":["inaugurate"],"role":"verb"},{"word":"alabaster","spellings":["alabaster"],"role":"adjective"},{"word":"psychological","spellings":["psychological"],"role":"adjective"},{"word":"quiche","spellings":["quiche"],"role":"noun"},{"word":"bioluminescence","spellings":["bioluminescence"],"role":"noun"},{"word":"arugula","spellings":["arugula"],"role":"noun"},{"word":"assemblage","spellings":["assemblage"],"role":"noun"},{"word":"euphemism","spellings":["euphemism"],"role":"noun"},{"word":"chickadee","spellings":["chickadee"],"role":"noun"},{"word":"vibrometer","spellings":["vibrometer"],"role":"noun"},{"word":"leprosy","spellings":["leprosy"],"role":"noun"},{"word":"acolyte","spellings":["acolyte"],"role":"noun"},{"word":"asymmetric","spellings":["asymmetric"],"role":"adjective"},{"word":"mayonnaise","spellings":["mayonnaise"],"role":"noun"},{"word":"eureka","spellings":["eureka"],"role":"interjection"},{"word":"innocuous","spellings":["innocuous"],"role":"adjective"},{"word":"shar-pei","spellings":["shar-pei"],"role":"noun"},{"word":"sputum","spellings":["sputum"],"role":"noun"},{"word":"annelids","spellings":["annelids"],"role":"plural noun"},{"word":"Tripoli","spellings":["Tripoli"],"role":"noun"},{"word":"endothermy","spellings":["endothermy"],"role":"noun"},{"word":"cerulean","spellings":["cerulean"],"role":"adjective"},{"word":"kerosene","spellings":["kerosene","kerosine"],"role":"noun"},{"word":"neurological","spellings":["neurological"],"role":"adjective"},{"word":"éclair","spellings":["éclair"],"role":"noun"},{"word":"cul-de-sac","spellings":["cul-de-sac"],"role":"noun"},{"word":"Pennsylvania","spellings":["Pennsylvania"],"role":"geographical entry"},{"word":"mysticetes","spellings":["mysticetes"],"role":"plural noun"},{"word":"irascibility","spellings":["irascibility"],"role":"noun"},{"word":"electrolytes","spellings":["electrolytes"],"role":"plural noun"},{"word":"ampulla","spellings":["ampulla"],"role":"noun"},{"word":"Eritrea","spellings":["Eritrea"],"role":"geographical entry"},{"word":"a cappella","spellings":["a cappella"],"role":"adverb"},{"word":"ototoxic","spellings":["ototoxic"],"role":"adjective"},{"word":"sensilla","spellings":["sensilla"],"role":"plural noun"},{"word":"forsythia","spellings":["forsythia"],"role":"noun"},{"word":"Amharic","spellings":["Amharic"],"role":"noun"},{"word":"Aphrodite","spellings":["Aphrodite"],"role":"noun"},{"word":"eponymous","spellings":["eponymous"],"role":"adjective"},{"word":"salicylic acid","spellings":["salicylic acid"],"role":"noun"},{"word":"Gloucester","spellings":["Gloucester"],"role":"noun"},{"word":"bogong moth","spellings":["bogong moth"],"role":"noun"},{"word":"Presbyterian","spellings":["Presbyterian"],"role":"adjective"},{"word":"stomatopods","spellings":["stomatopods"],"role":"plural noun"},{"word":"prosciutto","spellings":["prosciutto"],"role":"noun"},{"word":"yakuza","spellings":["yakuza"],"role":"noun"},{"word":"Sierra Leone","spellings":["Sierra Leone"],"role":"geographical entry"},{"word":"frankincense","spellings":["frankincense"],"role":"noun"},{"word":"chitinous","spellings":["chitinous"],"role":"adjective"},{"word":"Krio","spellings":["Krio"],"role":"noun"},{"word":"vibrissae","spellings":["vibrissae"],"role":"plural noun"},{"word":"solenodon","spellings":["solenodon"],"role":"noun"},{"word":"trichobothria","spellings":["trichobothria"],"role":"plural noun"},{"word":"Addis Ababa","spellings":["Addis Ababa"],"role":"geographical entry"},{"word":"Bildungsroman","spellings":["Bildungsroman"],"role":"noun"},{"word":"lactobacillus","spellings":["lactobacillus"],"role":"noun"},{"word":"Cappadocia","spellings":["Cappadocia"],"role":"geographical entry"},{"word":"spes phthisica","spellings":["spes phthisica"],"role":"noun"}]</script>
+<script>
+"use strict";
+const size = 25;
+const storageKey = "spelling-bee-events-v1";
+const connectionKey = "spelling-bee-sheet-endpoint";
+let sheetEndpoint = "";
+const wordBank = new Set();
+let pending = [];
+let history = [];
+let syncInProgress;
+let syncTimer;
+
+const byId = id => document.getElementById(id);
+const words = JSON.parse(byId("word-bank").textContent);
+words.forEach(entry => wordBank.add(entry.word));
+let review = new Set();
+let quiz = [];
+let index = 0;
+let correct = 0;
+let clueIndex = 0;
+let answered = false;
+const answer = byId("answer");
+function message(id, text) {
+  const element = byId(id);
+  element.textContent = text;
+  element.hidden = !text;
+}
+function storageWarning() {
+  message("notice", "Browser storage is unavailable. Missed words will be remembered while this page stays open.");
+}
+function readLocal() {
+  try {
+    sheetEndpoint = localStorage.getItem(connectionKey) || "";
+    const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    pending = Array.isArray(saved.pending) ? saved.pending : [];
+    history = Array.isArray(saved.history) ? saved.history : [];
+  } catch { storageWarning(); }
+}
+function persist() {
+  try { localStorage.setItem(storageKey, JSON.stringify({ pending, history })); }
+  catch { storageWarning(); }
+}
+function refreshReview() {
+  // A missed event stays visible in Sheets even after a successful review.
+  const ordered = new Map([...history, ...pending].map(row => [row.event_id, row]));
+  review = new Set();
+  [...ordered.values()].sort((a, b) => a.practiced_at.localeCompare(b.practiced_at)).forEach(row => {
+    if (!wordBank.has(row.word)) return;
+    if (row.result === "reviewed") review.delete(row.word);
+    if (["missed", "revealed"].includes(row.result)) {
+      review.delete(row.word);
+      review.add(row.word);
+    }
+  });
+  updateReviewCount();
+}
+async function syncSheet() {
+  if (syncInProgress) return syncInProgress;
+  if (!sheetEndpoint) {
+    message("sync-status", "Connect Google Sheets to save practice across devices.");
+    byId("start").disabled = false;
+    return;
+  }
+  const sheetURL = sheetEndpoint + "?sheet=Spelling%20Bee";
+  byId("retry").hidden = true;
+  message("sync-status", "Syncing with Google Sheets…");
+  syncInProgress = (async () => {
+    try {
+      const response = await fetch(sheetURL, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error("Sheet read failed");
+      const rows = await response.json();
+      if (!Array.isArray(rows)) throw new Error("Unexpected SheetDB response");
+      const saved = new Set(rows.map(row => row.event_id));
+      const batch = pending.filter(row => !saved.has(row.event_id));
+      if (batch.length) {
+        const result = await fetch(sheetURL + "&mode=RAW", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ data: batch }),
+          signal: AbortSignal.timeout(10000)
+        });
+        if (!result.ok || (await result.json()).created !== batch.length) {
+          throw new Error("Sheet write failed");
+        }
+      }
+      history = [...rows.filter(row => typeof row.practiced_at === "string"), ...batch];
+      batch.forEach(row => saved.add(row.event_id));
+      pending = pending.filter(row => !saved.has(row.event_id));
+      persist();
+      refreshReview();
+      message("sync-status", pending.length ? "Practice saved here. Google Sheets sync is pending." : "Synced with Google Sheets.");
+    } catch {
+      message("sync-status", "Google Sheets sync is unavailable. This browser will keep practice for retry.");
+      byId("retry").hidden = false;
+    } finally {
+      byId("start").disabled = false;
+    }
+  })();
+  try { await syncInProgress; }
+  finally { syncInProgress = null; }
+}
+function logResult(word, result) {
+  pending.push({
+    event_id: crypto.randomUUID(),
+    word,
+    result,
+    practiced_at: new Date().toISOString()
+  });
+  persist();
+  refreshReview();
+  message("sync-status", "Practice saved here. Google Sheets sync is pending.");
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(async () => {
+    if (syncInProgress) await syncInProgress;
+    if (pending.length) await syncSheet();
+  }, 6000);
+}
+function updateReviewCount() {
+  const count = review.size;
+  message("review-count", count ? count + (count === 1 ? " word ready for review." : " words ready for review.") : "");
+}
+function shuffle(items) {
+  const result = [...items];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+function speak(text) {
+  if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+    message("audio-message", "Audio is unavailable in this browser. You can still use the clues.");
+    return;
+  }
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "en-US";
+  utterance.rate = .82;
+  utterance.onerror = event => {
+    if (!["canceled", "interrupted"].includes(event.error)) {
+      message("audio-message", "The word could not play. Try Hear word again.");
+    }
+  };
+  message("audio-message", "");
+  speechSynthesis.speak(utterance);
+}
+function nextQuestion() {
+  answered = false;
+  clueIndex = 0;
+  byId("position").textContent = "Question " + (index + 1) + " of " + size;
+  byId("progress").value = index;
+  byId("answer-form").hidden = false;
+  byId("after").hidden = true;
+  byId("hint").disabled = false;
+  message("clue", "");
+  message("feedback", "");
+  answer.value = "";
+  byId("position").focus();
+  speak(quiz[index].word);
+}
+function finishQuestion(isCorrect, revealed = false) {
+  if (answered) return;
+  answered = true;
+  const word = quiz[index].word;
+  if (isCorrect) {
+    correct++;
+    if (review.has(word)) logResult(word, "reviewed");
+  } else {
+    logResult(word, revealed ? "revealed" : "missed");
+  }
+  byId("answer-form").hidden = true;
+  byId("after").hidden = false;
+  byId("progress").value = index + 1;
+  byId("next").textContent = index === size - 1 ? "See results" : "Next word";
+  message("feedback", (isCorrect ? "Correct! " : revealed ? "Spelling: " : "The correct spelling is ") + word + (isCorrect || revealed ? "" : "."));
+  byId("next").focus();
+}
+function normalize(value) {
+  return value.normalize("NFC").trim().toLocaleLowerCase("en-US")
+    .replace(/[’‘]/g, "'").replace(/[‐‑–]/g, "-").replace(/\s+/g, " ");
+}
+byId("start").addEventListener("click", () => {
+  const missed = [...review].map(word => words.find(entry => entry.word === word));
+  const remaining = shuffle(words.filter(entry => !review.has(entry.word)));
+  quiz = [...missed, ...remaining].slice(0, size);
+  index = 0;
+  correct = 0;
+  byId("home").hidden = true;
+  byId("quiz").hidden = false;
+  nextQuestion();
+});
+byId("listen").addEventListener("click", () => speak(quiz[index].word));
+byId("letters").addEventListener("click", () => speak(Array.from(quiz[index].word).filter(character => /\p{L}/u.test(character)).map(character => character.toUpperCase()).join(", ")));
+byId("hint").addEventListener("click", () => {
+  const entry = quiz[index];
+  const count = Array.from(entry.word).filter(character => /\p{L}/u.test(character)).length;
+  const clues = [entry.definition, "Word type: " + entry.role, count + " letters", "First letter: " + entry.word[0].toUpperCase()].filter(Boolean);
+  clueIndex++;
+  message("clue", clues.slice(0, clueIndex).join("\n"));
+  byId("hint").disabled = clueIndex === clues.length;
+});
+byId("answer-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const typed = normalize(answer.value);
+  if (typed) finishQuestion(quiz[index].spellings.some(word => normalize(word) === typed));
+  else answer.focus();
+});
+byId("reveal").addEventListener("click", () => finishQuestion(false, true));
+byId("next").addEventListener("click", () => {
+  index++;
+  if (index < size) {
+    nextQuestion();
+    return;
+  }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  byId("quiz").hidden = true;
+  byId("home").hidden = false;
+  byId("home-title").textContent = "Quiz complete";
+  byId("intro").textContent = correct + " out of " + size + " correct.";
+  byId("start").textContent = "Start next quiz";
+  updateReviewCount();
+  byId("home-title").focus();
+  byId("start").disabled = true;
+  void syncSheet();
+});
+byId("sheet-setup").addEventListener("submit", event => {
+  event.preventDefault();
+  const field = byId("sheet-endpoint");
+  const value = field.value.trim();
+  if (!/^https:\/\/sheetdb\.io\/api\/v1\/[a-z0-9]+\/?$/i.test(value)) {
+    message("sync-status", "Enter a SheetDB API URL from sheetdb.io.");
+    return;
+  }
+  sheetEndpoint = value.replace(/\/$/, "");
+  try { localStorage.setItem(connectionKey, sheetEndpoint); }
+  catch { storageWarning(); }
+  byId("settings").open = false;
+  field.value = "";
+  void syncSheet();
+});
+byId("retry").addEventListener("click", syncSheet);
+window.addEventListener("online", syncSheet);
+readLocal();
+refreshReview();
+void syncSheet();
+</script>
+</body>
+</html>
