@@ -25,6 +25,13 @@ progress{width:100%;accent-color:#39745a;margin-bottom:1.1rem}
 #clue,#feedback{white-space:pre-line}
 #clue:not(:empty),#feedback:not(:empty){background:#f5f7ed;padding:.8rem 1rem;border-radius:.6rem}
 #notice,#audio-message,#review-count{color:#465b50}
+details{margin:0 0 1rem}
+summary{cursor:pointer;font-weight:650}
+#focus-search{margin-bottom:.4rem}
+#focus-list{max-height:16rem;overflow:auto;padding:0;margin:.5rem 0;list-style:none}
+#focus-list label{display:flex;align-items:center;gap:.65rem;min-height:44px;padding:0 .4rem;font-weight:500}
+#focus-list input{width:1.15rem;min-height:auto;height:1.15rem;margin:0;accent-color:#39745a}
+#focus-list label:hover{background:#f5f7ed}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -38,6 +45,15 @@ progress{width:100%;accent-color:#39745a;margin-bottom:1.1rem}
 <h2 id="home-title" tabindex="-1">Ready to practice?</h2>
 <p id="intro">Words from the fifth through eighth grade study lists.</p>
 <p id="review-count"></p>
+<details id="parent-focus">
+<summary>Parent focus words <span id="focus-count"></span></summary>
+<p>Tag words to give them priority in upcoming quizzes.</p>
+<label for="focus-search">Search the study words</label>
+<input id="focus-search" type="search" autocomplete="off">
+<label><input id="only-tagged" type="checkbox" style="width:auto;min-height:auto;margin:0"> Show tagged words only</label>
+<ul id="focus-list" aria-label="Study words"></ul>
+<p id="focus-empty" hidden>No matching words.</p>
+</details>
 <details id="settings">
 <summary>Google Sheets setup</summary>
 <form id="sheet-setup">
@@ -89,6 +105,7 @@ const byId = id => document.getElementById(id);
 const words = JSON.parse(byId("word-bank").textContent);
 words.forEach(entry => wordBank.add(entry.word));
 let review = new Set();
+let focusWords = new Set();
 let quiz = [];
 let index = 0;
 let correct = 0;
@@ -119,8 +136,11 @@ function refreshReview() {
   // A missed event stays visible in Sheets even after a successful review.
   const ordered = new Map([...history, ...pending].map(row => [row.event_id, row]));
   review = new Set();
+  focusWords = new Set();
   [...ordered.values()].sort((a, b) => a.practiced_at.localeCompare(b.practiced_at)).forEach(row => {
     if (!wordBank.has(row.word)) return;
+    if (row.result === "focus_on") focusWords.add(row.word);
+    if (row.result === "focus_off") focusWords.delete(row.word);
     if (row.result === "reviewed") review.delete(row.word);
     if (["missed", "revealed"].includes(row.result)) {
       review.delete(row.word);
@@ -128,6 +148,7 @@ function refreshReview() {
     }
   });
   updateReviewCount();
+  renderFocusWords();
 }
 async function syncSheet() {
   if (syncInProgress) return syncInProgress;
@@ -189,6 +210,34 @@ function logResult(word, result) {
     if (syncInProgress) await syncInProgress;
     if (pending.length) await syncSheet();
   }, 6000);
+}
+function renderFocusWords() {
+  const query = normalize(byId("focus-search").value || "");
+  const onlyTagged = byId("only-tagged").checked;
+  const list = byId("focus-list");
+  const activeWord = list.contains(document.activeElement) ? document.activeElement.value : null;
+  const entries = words.filter(entry =>
+    (!onlyTagged || focusWords.has(entry.word)) &&
+    entry.spellings.some(spelling => normalize(spelling).includes(query))
+  ).sort((a, b) => a.word.localeCompare(b.word, "en"));
+  byId("focus-count").textContent = focusWords.size ? "(" + focusWords.size + ")" : "";
+  byId("focus-empty").hidden = entries.length > 0;
+  list.replaceChildren();
+  let activeCheckbox;
+  for (const entry of entries) {
+    const item = document.createElement("li");
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = entry.word;
+    checkbox.checked = focusWords.has(entry.word);
+    if (entry.word === activeWord) activeCheckbox = checkbox;
+    label.append(checkbox, entry.word);
+    item.append(label);
+    list.append(item);
+  }
+  if (activeCheckbox) activeCheckbox.focus({ preventScroll: true });
+  else if (activeWord) byId("focus-search").focus();
 }
 function updateReviewCount() {
   const count = review.size;
@@ -254,10 +303,20 @@ function normalize(value) {
   return value.normalize("NFC").trim().toLocaleLowerCase("en-US")
     .replace(/[’‘]/g, "'").replace(/[‐‑–]/g, "-").replace(/\s+/g, " ");
 }
+byId("focus-search").addEventListener("input", renderFocusWords);
+byId("only-tagged").addEventListener("change", renderFocusWords);
+byId("focus-list").addEventListener("change", event => {
+  const { value, checked } = event.target;
+  if (wordBank.has(value)) logResult(value, checked ? "focus_on" : "focus_off");
+});
 byId("start").addEventListener("click", () => {
-  const missed = [...review].map(word => words.find(entry => entry.word === word));
-  const remaining = shuffle(words.filter(entry => !review.has(entry.word)));
-  quiz = [...missed, ...remaining].slice(0, size);
+  const tagged = words.filter(entry => focusWords.has(entry.word));
+  const taggedMisses = tagged.filter(entry => review.has(entry.word));
+  const otherTagged = shuffle(tagged.filter(entry => !review.has(entry.word)));
+  const otherMisses = [...review].filter(word => !focusWords.has(word))
+    .map(word => words.find(entry => entry.word === word));
+  const remaining = shuffle(words.filter(entry => !focusWords.has(entry.word) && !review.has(entry.word)));
+  quiz = [...taggedMisses, ...otherTagged, ...otherMisses, ...remaining].slice(0, size);
   index = 0;
   correct = 0;
   byId("home").hidden = true;
