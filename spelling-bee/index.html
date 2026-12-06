@@ -1,43 +1,87 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spelling Bee Practice</title>
+<script>
+try {
+  if (localStorage.getItem("spelling-bee-theme") === "light") {
+    document.documentElement.dataset.theme = "light";
+  }
+} catch {}
+</script>
 <style>
-:root{color-scheme:light;font-family:system-ui,sans-serif;color:#202c26;background:#f7f8ed;line-height:1.5}
+:root{
+  color-scheme:dark;
+  --page:#131915;
+  --surface:#1d2821;
+  --field:#18211b;
+  --inset:#28362d;
+  --text:#eef3e9;
+  --muted:#b9cbbf;
+  --card-border:#405447;
+  --control-border:#7f9a8a;
+  --primary:#a8dab7;
+  --on-primary:#15291c;
+  --accent:#a8dab7;
+  --focus:#f5c45f;
+  --shadow:#0005;
+  font-family:system-ui,sans-serif;
+  color:var(--text);
+  background:var(--page);
+  line-height:1.5;
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --page:#f7f8ed;
+  --surface:#fff;
+  --field:#fff;
+  --inset:#f5f7ed;
+  --text:#202c26;
+  --muted:#465b50;
+  --card-border:#dce2d4;
+  --control-border:#789384;
+  --primary:#244c3c;
+  --on-primary:#fff;
+  --accent:#39745a;
+  --focus:#ae6711;
+  --shadow:#243d2110;
+}
 *{box-sizing:border-box}
 body{margin:0;padding:clamp(1rem,5vw,4rem) 1rem}
 main{max-width:42rem;margin:auto}
 header{border-top:6px solid #e5ac2e;padding:1.5rem 0}
+.header-actions{display:flex;justify-content:flex-end;margin-bottom:.8rem}
 h1,h2,p{margin:0 0 .8rem}
 h1{font-size:clamp(2.2rem,7vw,3.6rem);line-height:1.05;letter-spacing:-.045em}
-section{background:white;border:1px solid #dce2d4;border-radius:1.2rem;padding:clamp(1.2rem,5vw,2.3rem);box-shadow:0 12px 40px #243d2110}
+section{background:var(--surface);border:1px solid var(--card-border);border-radius:1.2rem;padding:clamp(1.2rem,5vw,2.3rem);box-shadow:0 12px 40px var(--shadow)}
 button,input{font:inherit;border-radius:.55rem;min-height:44px}
-button{cursor:pointer;padding:.55rem .9rem;border:1px solid #789384;background:white;color:#203c31;font-weight:650}
-button.primary{background:#244c3c;color:white;border-color:#244c3c}
-button:hover{filter:brightness(.94)}
-:focus-visible{outline:3px solid #ae6711;outline-offset:3px}
-input{width:100%;border:1px solid #789384;padding:.55rem .75rem;margin:.3rem 0 .8rem}
+button{cursor:pointer;padding:.55rem .9rem;border:1px solid var(--control-border);background:var(--surface);color:var(--text);font-weight:650}
+button.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+button:hover{background:var(--inset)}
+button.primary:hover{filter:brightness(.93)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+input{width:100%;border:1px solid var(--control-border);background:var(--field);color:var(--text);padding:.55rem .75rem;margin:.3rem 0 .8rem}
 label{font-weight:650}
-progress{width:100%;accent-color:#39745a;margin-bottom:1.1rem}
+progress{width:100%;accent-color:var(--accent);margin-bottom:1.1rem}
 .controls{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
 #clue,#feedback{white-space:pre-line}
-#clue:not(:empty),#feedback:not(:empty){background:#f5f7ed;padding:.8rem 1rem;border-radius:.6rem}
-#notice,#audio-message,#review-count{color:#465b50}
+#clue:not(:empty),#feedback:not(:empty){background:var(--inset);padding:.8rem 1rem;border-radius:.6rem}
+#notice,#audio-message,#review-count{color:var(--muted)}
 details{margin:0 0 1rem}
 summary{cursor:pointer;font-weight:650}
 #focus-search{margin-bottom:.4rem}
 #focus-list{max-height:16rem;overflow:auto;padding:0;margin:.5rem 0;list-style:none}
 #focus-list label{display:flex;align-items:center;gap:.65rem;min-height:44px;padding:0 .4rem;font-weight:500}
-#focus-list input{width:1.15rem;min-height:auto;height:1.15rem;margin:0;accent-color:#39745a}
-#focus-list label:hover{background:#f5f7ed}
+#focus-list input{width:1.15rem;min-height:auto;height:1.15rem;margin:0;accent-color:var(--accent)}
+#focus-list label:hover{background:var(--inset)}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<header><h1>Spelling Bee Practice</h1><p>Listen, spell, and review. Each quiz has 25 words.</p></header>
+<header><div class="header-actions"><button id="theme" type="button">Switch to light mode</button></div><h1>Spelling Bee Practice</h1><p>Listen, spell, and review. Each quiz has 25 words.</p></header>
 <p id="notice" role="status" hidden></p>
 <p id="sync-status" role="status"></p>
 <button id="retry" type="button" hidden>Retry Google Sheets sync</button>
@@ -47,7 +91,7 @@ summary{cursor:pointer;font-weight:650}
 <p id="review-count"></p>
 <details id="parent-focus">
 <summary>Parent focus words <span id="focus-count"></span></summary>
-<p>Tag words to give them priority in upcoming quizzes.</p>
+<p>Tag words to prioritize them in upcoming quizzes. Tags sync to Google Sheets when connected.</p>
 <label for="focus-search">Search the study words</label>
 <input id="focus-search" type="search" autocomplete="off">
 <label><input id="only-tagged" type="checkbox" style="width:auto;min-height:auto;margin:0"> Show tagged words only</label>
@@ -634,6 +678,20 @@ byId("sheet-setup").addEventListener("submit", event => {
 });
 byId("retry").addEventListener("click", syncSheet);
 window.addEventListener("online", syncSheet);
+const themeButton = byId("theme");
+const themeRoot = document.documentElement;
+function updateThemeButton() {
+  themeButton.textContent = themeRoot.dataset.theme === "light"
+    ? "Switch to dark mode" : "Switch to light mode";
+}
+themeButton.addEventListener("click", () => {
+  const theme = themeRoot.dataset.theme === "light" ? "dark" : "light";
+  themeRoot.dataset.theme = theme;
+  try { localStorage.setItem("spelling-bee-theme", theme); }
+  catch {}
+  updateThemeButton();
+});
+updateThemeButton();
 readLocal();
 refreshReview();
 void syncSheet();
