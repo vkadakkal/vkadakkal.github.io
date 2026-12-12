@@ -112,6 +112,20 @@
       box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-primary) 18%, transparent);
     }
 
+    .checkbox-field {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      cursor: pointer;
+    }
+
+    .checkbox-field input {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      padding: 0;
+    }
+
     .app {
       width: min(1120px, 100%);
       margin: 0 auto;
@@ -786,7 +800,7 @@
           <div class="hero-grid">
             <article class="panel big-stat">
               <div>
-                <p class="kpi-label">All-time finished pages</p>
+                <p class="kpi-label">All-time finished goal pages</p>
                 <div class="big-stat-value" id="totalCumulativePages">0 pages</div>
                 <p class="panel-subtitle" id="allTimeFinishedNote">Tracking finished books only.</p>
 
@@ -882,6 +896,10 @@
                   <label for="yearInput">Year</label>
                   <input type="number" id="yearInput" placeholder="2026" min="2000" max="2099">
                 </div>
+                <label class="checkbox-field span-12">
+                  <input type="checkbox" id="graphicNovel">
+                  Graphic novel (4 pages per goal page, rounded up)
+                </label>
               </div>
               <div class="form-actions">
                 <button class="btn" type="button" onclick="toggleAddPanel(false)">Cancel</button>
@@ -1070,6 +1088,10 @@
           <label for="editYear">Year</label>
           <input type="number" id="editYear" min="2000" max="2099" placeholder="2026">
         </div>
+        <label class="checkbox-field span-12">
+          <input type="checkbox" id="editGraphicNovel">
+          Graphic novel (4 pages per goal page, rounded up)
+        </label>
 
         <div class="field span-6">
           <label for="editStart">Start date</label>
@@ -1123,6 +1145,8 @@
     let pagesKey = "Pages";
     let summaryKey = "Summary";
     let dailyLogKey = "Daily Log";
+    const GRAPHIC_NOVEL_KEY = "Graphic Novel";
+    let graphicNovelColumnMissing = false;
 
     let hasValidNoKey = false;
     let currentTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -1446,6 +1470,7 @@
           finish: String(row[finishKey] || "").trim(),
           pages: Number(row[pagesKey]) || 0,
           summary: String(row[summaryKey] || ""),
+          isGraphicNovel: String(row[GRAPHIC_NOVEL_KEY] ?? "").trim().toLowerCase() === "true",
           dailyLog: parseDailyLog(row[dailyLogKey])
         };
       });
@@ -1494,6 +1519,7 @@
         if (!Array.isArray(data) || data.length === 0) {
           trackerSettings = { ...DEFAULT_SETTINGS };
           settingsRowExists = false;
+          graphicNovelColumnMissing = false;
           localCache = [];
           syncAdminFields();
           renderAll();
@@ -1504,6 +1530,7 @@
           return;
         }
 
+        graphicNovelColumnMissing = !data.some(row => Object.hasOwn(row, GRAPHIC_NOVEL_KEY));
         inferKeys(data);
         loadSettingsFromRows(data);
         localCache = normalizeRows(data);
@@ -1610,13 +1637,17 @@
       return books;
     }
 
+    function getGoalPages(book) {
+      return book.isGraphicNovel ? Math.ceil(book.pages / 4) : book.pages;
+    }
+
     function renderStats() {
       const totalBooks = localCache.length;
       const finishedBooks = localCache.filter(book => book.finish).length;
       const readingBooks = localCache.filter(book => book.start && !book.finish).length;
       const totalFinishedPages = localCache
         .filter(book => book.finish)
-        .reduce((sum, book) => sum + book.pages, 0);
+        .reduce((sum, book) => sum + getGoalPages(book), 0);
 
       const totalPoints = localCache.reduce(
         (sum, book) => sum + calculatePoints(book.summary),
@@ -1629,7 +1660,7 @@
 
       localCache.forEach(book => {
         if (!yearlyMap[book.year]) yearlyMap[book.year] = 0;
-        if (book.finish) yearlyMap[book.year] += book.pages;
+        if (book.finish) yearlyMap[book.year] += getGoalPages(book);
       });
 
       const overallGoal = trackerSettings.overallGoal;
@@ -1695,7 +1726,7 @@
                   <div class="row-between">
                     <div>
                       <div class="year-title">${escapeHtml(year)} reading total</div>
-                      <div class="panel-subtitle">Finished-book pages only.</div>
+                      <div class="panel-subtitle">Goal credit from finished books.</div>
                     </div>
                     <div class="year-total">${pages.toLocaleString()} / ${trackerSettings.goldGoal.toLocaleString()} pages</div>
                   </div>
@@ -1750,6 +1781,7 @@
                   <div class="book-title">${escapeHtml(book.title)}</div>
                   <div class="book-meta">
                     <span>${book.pages.toLocaleString()} pages</span>
+                    ${book.isGraphicNovel ? "<span>Graphic novel</span>" : ""}
                     <span>Year ${escapeHtml(book.year)}</span>
                     <span class="book-badge ${statusClass}">${statusText}</span>
                   </div>
@@ -2080,6 +2112,12 @@
         : `${API_URL}/${encodeURIComponent(titleKey)}/${encodeURIComponent(book.lookupTitle ?? book.title)}`;
     }
 
+    function canSaveGraphicNovel() {
+      if (!graphicNovelColumnMissing) return true;
+      updateStatusBanner('Add a "Graphic Novel" column to the Google Sheet, then refresh the tracker.', "fault");
+      return false;
+    }
+
     async function saveNewBook() {
       const titleValue = document.getElementById("title").value.trim();
       const pagesValue = Number(document.getElementById("pages").value || 0);
@@ -2094,6 +2132,9 @@
         alert("Pages must be zero or greater.");
         return;
       }
+
+      const isGraphicNovel = document.getElementById("graphicNovel").checked;
+      if (isGraphicNovel && !canSaveGraphicNovel()) return;
 
       const validIds = localCache
         .map(book => Number(book.id))
@@ -2111,6 +2152,7 @@
         start: "",
         finish: "",
         pages: pagesValue,
+        isGraphicNovel,
         summary: "",
         dailyLog: []
       };
@@ -2125,6 +2167,7 @@
       rowData[yearKey] = yearValue;
       rowData[titleKey] = titleValue;
       rowData[pagesKey] = pagesValue;
+      if (isGraphicNovel) rowData[GRAPHIC_NOVEL_KEY] = true;
       rowData[startKey] = "";
       rowData[finishKey] = "";
       rowData[summaryKey] = "";
@@ -2141,6 +2184,7 @@
 
         document.getElementById("title").value = "";
         document.getElementById("pages").value = "";
+        document.getElementById("graphicNovel").checked = false;
         document.getElementById("yearInput").value = new Date().getFullYear();
 
         updateStatusBanner("Book added successfully.", "success");
@@ -2364,6 +2408,7 @@
 
       document.getElementById("editTitle").value = book.title || "";
       document.getElementById("editPages").value = book.pages || 0;
+      document.getElementById("editGraphicNovel").checked = book.isGraphicNovel;
       document.getElementById("editYear").value = book.year || new Date().getFullYear();
       document.getElementById("editStart").value = toInputDate(book.start);
       document.getElementById("editFinish").value = toInputDate(book.finish);
@@ -2415,6 +2460,10 @@
         return;
       }
 
+      const isGraphicNovel = document.getElementById("editGraphicNovel").checked;
+      const graphicNovelChanged = isGraphicNovel !== book.isGraphicNovel;
+      if (graphicNovelChanged && !canSaveGraphicNovel()) return;
+
       const original = {
         ...book,
         dailyLog: book.dailyLog.map(entry => ({ ...entry }))
@@ -2422,6 +2471,7 @@
 
       book.title = nextTitle;
       book.pages = nextPages;
+      book.isGraphicNovel = isGraphicNovel;
       book.year = nextYear;
       book.start = nextStart;
       book.finish = nextFinish;
@@ -2437,6 +2487,7 @@
       const payload = {};
       payload[titleKey] = book.title;
       payload[pagesKey] = book.pages;
+      if (graphicNovelChanged) payload[GRAPHIC_NOVEL_KEY] = isGraphicNovel;
       payload[yearKey] = book.year;
       payload[startKey] = book.start;
       payload[finishKey] = book.finish;
