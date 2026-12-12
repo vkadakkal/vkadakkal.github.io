@@ -365,6 +365,51 @@
       font-size: var(--text-sm);
     }
 
+    .monthly-chart-scroll {
+      overflow-x: auto;
+      margin-top: var(--space-4);
+    }
+
+    .monthly-chart-scroll canvas {
+      display: block;
+      width: 100%;
+      min-width: 32rem;
+      height: auto;
+    }
+
+    .monthly-chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2) var(--space-4);
+      list-style: none;
+      padding: 0;
+    }
+
+    .monthly-chart-swatch {
+      display: inline-block;
+      width: 1.25rem;
+      margin-right: 0.4rem;
+      vertical-align: middle;
+      border-top: 3px solid var(--series-color);
+    }
+
+    .monthly-chart-values {
+      margin-top: var(--space-3);
+      font-size: var(--text-sm);
+    }
+
+    .monthly-chart-values table {
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .monthly-chart-values th,
+    .monthly-chart-values td {
+      padding: 0.35rem 0.75rem;
+      text-align: right;
+      border-bottom: 1px solid var(--color-divider);
+    }
+
     .yearly-list {
       display: grid;
       gap: var(--space-3);
@@ -846,6 +891,12 @@
             </div>
             <div id="yearlyBreakdownContainer" class="yearly-list"></div>
           </div>
+
+          <section class="panel" style="margin-top: var(--space-4);" aria-labelledby="monthlyProgressTitle">
+            <h2 class="panel-title" id="monthlyProgressTitle">Monthly progress</h2>
+            <p class="panel-subtitle">Running goal-page totals by year, starting in January.</p>
+            <div id="monthlyProgressChart" class="loading" aria-live="polite">Loading monthly progress…</div>
+          </section>
         </section>
 
         <!-- READING LOG -->
@@ -1169,6 +1220,9 @@
 
     themeToggle.addEventListener("click", () => {
       applyTheme(currentTheme === "dark" ? "light" : "dark");
+      if (document.getElementById("monthlyProgressChart").querySelector("canvas")) {
+        renderMonthlyProgress();
+      }
     });
 
     applyTheme(currentTheme);
@@ -1555,6 +1609,9 @@
         document.getElementById("yearlyBreakdownContainer").innerHTML =
           '<div class="empty-state">Unable to load yearly stats.</div>';
 
+        document.getElementById("monthlyProgressChart").className = "empty-state";
+        document.getElementById("monthlyProgressChart").textContent = "Unable to load monthly progress.";
+
         document.getElementById("dailyTrackerContainer").innerHTML =
           '<div class="empty-state">Unable to load daily reading.</div>';
 
@@ -1644,7 +1701,131 @@
       return book.isGraphicNovel ? Math.ceil(book.pages / 4) : book.pages;
     }
 
+    function renderMonthlyProgress() {
+      const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const pagesByYear = new Map();
+
+      for (const book of localCache) {
+        const finishDate = toInputDate(book.finish);
+        if (!finishDate) continue;
+
+        const [year, month, day] = finishDate.split("-").map(Number);
+        const date = new Date(Date.UTC(year, month - 1, day));
+        if (date.toISOString().slice(0, 10) !== finishDate) continue;
+
+        if (!pagesByYear.has(year)) pagesByYear.set(year, Array(12).fill(0));
+        pagesByYear.get(year)[month - 1] += getGoalPages(book);
+      }
+
+      const chart = document.getElementById("monthlyProgressChart");
+      const seriesColors = ["primary", "warning", "blue", "error", "success"];
+      const series = [...pagesByYear].sort(([first], [second]) => second - first)
+        .map(([year, pages], index) => ({
+          year,
+          pages,
+          color: "--color-" + seriesColors[index % seriesColors.length],
+          dash: index >= seriesColors.length ? [6, 3 + Math.floor(index / seriesColors.length) * 2] : []
+        }));
+      const maxPages = Math.max(0, ...series.flatMap(({ pages }) => pages));
+      chart.className = maxPages ? "" : "empty-state";
+
+      if (!maxPages) {
+        chart.textContent = "No monthly goal pages recorded yet.";
+        return;
+      }
+
+      chart.innerHTML = `
+        <ul class="monthly-chart-legend" aria-label="Chart legend">
+          ${series.map(({ year, color, dash }) => `
+            <li><span class="monthly-chart-swatch" aria-hidden="true"
+              style="--series-color:var(${color});border-top-style:${dash.length ? "dashed" : "solid"}"></span>${year}</li>
+          `).join("")}
+        </ul>
+        <div class="monthly-chart-scroll">
+          <canvas id="cumulativeGoalLines" width="1440" height="550" role="img"
+            aria-label="Running goal-page total from January onward, with one line per year."></canvas>
+        </div>
+        <details class="monthly-chart-values">
+          <summary>Monthly values</summary>
+          <div class="monthly-chart-scroll">
+            <table>
+              <thead><tr><th scope="col">Month</th>${series.map(({ year }) => `<th scope="col">${year}</th>`).join("")}</tr></thead>
+              <tbody>${months.map((month, index) => `
+                <tr><th scope="row">${month}</th>${series.map(({ pages }) => `<td>${pages[index].toLocaleString()}</td>`).join("")}</tr>
+              `).join("")}</tbody>
+            </table>
+          </div>
+        </details>
+      `;
+      const now = new Date();
+      const cumulative = series.map(entry => {
+        let total = 0;
+        const monthCount = entry.year === now.getFullYear() ? now.getMonth() + 1 : months.length;
+        const pages = entry.pages.slice(0, monthCount).map(pages => {
+          total += pages;
+          return total;
+        });
+        return { ...entry, pages };
+      });
+      const cumulativeMax = Math.max(1, ...cumulative.flatMap(({ pages }) => pages));
+
+      drawMonthlyProgress(chart.querySelector("#cumulativeGoalLines"), months, cumulative, cumulativeMax);
+    }
+
+    function drawMonthlyProgress(canvas, months, series, maxPages) {
+      const context = canvas.getContext("2d");
+      if (!context) return;
+
+      const styles = getComputedStyle(canvas);
+      const left = 68;
+      const right = 694;
+      const top = 16;
+      const bottom = 242;
+      const magnitude = 10 ** Math.floor(Math.log10(maxPages / 4));
+      const step = Math.max(1, Math.ceil(maxPages / (4 * magnitude)) * magnitude);
+      const ceiling = step * 4;
+      const monthWidth = (right - left) / months.length;
+      const x = month => left + (month + 0.5) * monthWidth;
+      const y = pages => bottom - Math.max(0, pages) / ceiling * (bottom - top);
+
+      context.scale(2, 2);
+      context.font = "14px Satoshi, sans-serif";
+      context.fillStyle = styles.getPropertyValue("--color-text-muted").trim();
+      context.strokeStyle = styles.getPropertyValue("--color-border").trim();
+      context.textAlign = "right";
+      context.textBaseline = "middle";
+
+      for (let tick = 0; tick <= 4; tick++) {
+        const pages = tick * step;
+        context.beginPath();
+        context.moveTo(left, y(pages));
+        context.lineTo(right, y(pages));
+        context.stroke();
+        context.fillText(pages.toLocaleString(), left - 8, y(pages));
+      }
+
+      context.textAlign = "center";
+      months.forEach((month, index) => context.fillText(month, x(index), bottom + 20));
+
+      context.lineWidth = 2.5;
+      for (const { pages, color, dash } of [...series].reverse()) {
+        context.strokeStyle = styles.getPropertyValue(color).trim();
+        context.fillStyle = context.strokeStyle;
+        context.setLineDash(dash);
+        context.beginPath();
+        context.moveTo(x(0), y(pages[0]));
+        pages.slice(1).forEach((value, index) => context.lineTo(x(index + 1), y(value)));
+        context.stroke();
+        pages.forEach((value, index) => {
+          context.beginPath();
+          context.arc(x(index), y(value), 2.7, 0, Math.PI * 2);
+          context.fill();
+        });
+      }
+    }
+
     function renderStats() {
+      renderMonthlyProgress();
       const totalBooks = localCache.length;
       const finishedBooks = localCache.filter(book => book.finish).length;
       const readingBooks = localCache.filter(book => book.start && !book.finish).length;
