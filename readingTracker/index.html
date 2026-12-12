@@ -1380,34 +1380,37 @@
 
     function inferKeys(data) {
       const sample = data.find(row => row && typeof row === "object") || {};
-      const keys = Object.keys(sample);
+      const headers = Object.keys(sample);
 
-      const foundNo = keys.find(key => key.toLowerCase().replace(/[^a-z]/g, "") === "no" || key.trim().toLowerCase() === "id");
+      const foundNo = headers.find(key => key.toLowerCase().replace(/[^a-z]/g, "") === "no" || key.trim().toLowerCase() === "id");
 
       if (foundNo) {
         noKey = foundNo;
         hasValidNoKey = true;
       } else {
-        noKey = keys[0] || "No";
+        noKey = "No";
         hasValidNoKey = false;
       }
 
-      yearKey = keys.find(key => key.toLowerCase().includes("year")) || keys[1] || "Year";
-      titleKey = keys.find(key => key.toLowerCase().includes("title")) || keys[2] || "Title";
-      startKey = keys.find(key => key.toLowerCase().includes("start")) || keys[3] || "Start";
-      finishKey = keys.find(key => key.toLowerCase().includes("finish")) || keys[4] || "Finish";
+      const keys = headers.filter(key => key !== foundNo);
+      const columnAt = index => headers[index] === foundNo ? undefined : headers[index];
+
+      yearKey = keys.find(key => key.toLowerCase().includes("year")) || columnAt(1) || "Year";
+      titleKey = keys.find(key => key.toLowerCase().includes("title")) || columnAt(2) || "Title";
+      startKey = keys.find(key => key.toLowerCase().includes("start")) || columnAt(3) || "Start";
+      finishKey = keys.find(key => key.toLowerCase().includes("finish")) || columnAt(4) || "Finish";
 
       // Prefer an exact-ish Pages column and avoid "Daily Log".
       pagesKey =
         keys.find(key => key.toLowerCase().trim() === "pages") ||
         keys.find(key => key.toLowerCase().includes("page") && !key.toLowerCase().includes("daily")) ||
-        keys[5] ||
+        columnAt(5) ||
         "Pages";
 
       summaryKey =
         keys.find(key => key.toLowerCase().includes("summar")) ||
         keys.find(key => key.toLowerCase().includes("note")) ||
-        keys[6] ||
+        columnAt(6) ||
         "Summary";
 
       dailyLogKey =
@@ -1435,7 +1438,6 @@
     function buildSettingsRow() {
       const row = {};
 
-      row[noKey] = 0;
       row[yearKey] = "";
       row[titleKey] = SETTINGS_TITLE;
       row[startKey] = "";
@@ -2142,17 +2144,14 @@
       const isGraphicNovel = document.getElementById("graphicNovel").checked;
       if (isGraphicNovel && !canSaveGraphicNovel()) return;
 
-      const validIds = localCache
-        .map(book => Number(book.sheetId))
-        .filter(number => !Number.isNaN(number));
-
-      const nextId = validIds.length
-        ? Math.max(...validIds) + 1
-        : 1;
+      if (localCache.length && !hasValidNoKey) {
+        updateStatusBanner('Add a "No" column to the Google Sheet, then refresh the tracker.', "fault");
+        return;
+      }
 
       const newBook = {
         key: nextBookKey++,
-        sheetId: String(nextId),
+        sheetId: null,
         year: yearValue,
         title: titleValue,
         start: "",
@@ -2169,7 +2168,7 @@
       updateStatusBanner("Adding book to the sheet…", "sync");
 
       const rowData = {};
-      rowData[noKey] = nextId;
+      rowData[noKey] = "INCREMENT";
       rowData[yearKey] = yearValue;
       rowData[titleKey] = titleValue;
       rowData[pagesKey] = pagesValue;
