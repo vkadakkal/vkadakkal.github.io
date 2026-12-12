@@ -1136,6 +1136,7 @@
     let initialSortApplied = false;
 
     let localCache = [];
+    let nextBookKey = 1;
 
     let noKey = "No";
     let yearKey = "Year";
@@ -1150,7 +1151,7 @@
 
     let hasValidNoKey = false;
     let currentTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    let editingBookId = null;
+    let editingBookKey = null;
 
     const banner = document.getElementById("statusBanner");
     const themeToggle = document.querySelector("[data-theme-toggle]");
@@ -1381,7 +1382,7 @@
       const sample = data.find(row => row && typeof row === "object") || {};
       const keys = Object.keys(sample);
 
-      const foundNo = keys.find(key => key.toLowerCase().replace(/[^a-z]/g, "").includes("no"));
+      const foundNo = keys.find(key => key.toLowerCase().replace(/[^a-z]/g, "") === "no" || key.trim().toLowerCase() === "id");
 
       if (foundNo) {
         noKey = foundNo;
@@ -1455,17 +1456,17 @@
           title !== SETTINGS_TITLE;
       });
 
-      return cleanRows.map((row, index) => {
-        const rawNo = row[noKey];
-        const rawId = rawNo !== undefined && rawNo !== null && rawNo !== ""
-          ? Number(rawNo)
-          : NaN;
+      return cleanRows.map(row => {
+        const rawId = String(row[noKey] ?? "").trim();
+        const numericId = Number(rawId);
+        const sheetId = hasValidNoKey && /^\d+$/.test(rawId) &&
+          Number.isSafeInteger(numericId) && numericId > 0 ? rawId : null;
 
         return {
-          id: Number.isNaN(rawId) ? index + 1 : rawId,
+          key: nextBookKey++,
+          sheetId,
           year: String(row[yearKey] || new Date().getFullYear()),
           title: String(row[titleKey] || "Untitled Book").trim(),
-          lookupTitle: String(row[titleKey] || "Untitled Book"),
           start: String(row[startKey] || "").trim(),
           finish: String(row[finishKey] || "").trim(),
           pages: Number(row[pagesKey]) || 0,
@@ -1604,7 +1605,7 @@
       books.sort((a, b) => {
         switch (sort) {
           case "oldest":
-            return Number(a.id) - Number(b.id);
+            return Number(a.sheetId) - Number(b.sheetId) || a.key - b.key;
 
           case "title-asc":
             return a.title.localeCompare(b.title);
@@ -1617,7 +1618,7 @@
               a.start,
               b.start,
               "newest",
-              Number(b.id) - Number(a.id)
+              Number(b.sheetId) - Number(a.sheetId) || b.key - a.key
             );
 
           case "start-asc":
@@ -1625,12 +1626,12 @@
               a.start,
               b.start,
               "oldest",
-              Number(a.id) - Number(b.id)
+              Number(a.sheetId) - Number(b.sheetId) || a.key - b.key
             );
 
           case "newest":
           default:
-            return Number(b.id) - Number(a.id);
+            return Number(b.sheetId) - Number(a.sheetId) || b.key - a.key;
         }
       });
 
@@ -1768,12 +1769,12 @@
             const statusText = book.finish ? "Finished" : (book.start ? "Reading" : "Not started");
 
             const startButton = book.start
-              ? `<button class="stamp-btn active-start" type="button" onclick="clearDate(${book.id}, 'Start')">${escapeHtml(book.start)}</button>`
-              : `<button class="stamp-btn" type="button" onclick="stampDate(${book.id}, 'Start')">Start</button>`;
+              ? `<button class="stamp-btn active-start" type="button" onclick="clearDate(${book.key}, 'Start')">${escapeHtml(book.start)}</button>`
+              : `<button class="stamp-btn" type="button" onclick="stampDate(${book.key}, 'Start')">Start</button>`;
 
             const finishButton = book.finish
-              ? `<button class="stamp-btn active-finish" type="button" onclick="clearDate(${book.id}, 'Finish')">${escapeHtml(book.finish)}</button>`
-              : `<button class="stamp-btn" type="button" onclick="stampDate(${book.id}, 'Finish')">Finish</button>`;
+              ? `<button class="stamp-btn active-finish" type="button" onclick="clearDate(${book.key}, 'Finish')">${escapeHtml(book.finish)}</button>`
+              : `<button class="stamp-btn" type="button" onclick="stampDate(${book.key}, 'Finish')">Finish</button>`;
 
             return `
               <article class="book-row">
@@ -1793,8 +1794,8 @@
                 </div>
 
                 <div class="row-tools">
-                  <button class="btn btn-inline" type="button" onclick="editBook(${book.id})">Edit</button>
-                  <button class="btn btn-inline btn-danger" type="button" onclick="deleteBook(${book.id})">Delete</button>
+                  <button class="btn btn-inline" type="button" onclick="editBook(${book.key})">Edit</button>
+                  <button class="btn btn-inline btn-danger" type="button" onclick="deleteBook(${book.key})">Delete</button>
                 </div>
               </article>
             `;
@@ -1827,24 +1828,24 @@
                 </div>
               </div>
 
-              <label class="sr-only" for="sumText_${book.id}">Summary for ${escapeHtml(book.title)}</label>
+              <label class="sr-only" for="sumText_${book.key}">Summary for ${escapeHtml(book.title)}</label>
 
               <textarea
-                id="sumText_${book.id}"
-                oninput="updateLiveCounter(${book.id})"
+                id="sumText_${book.key}"
+                oninput="updateLiveCounter(${book.key})"
                 placeholder="Write a quick summary, favorite scene, or lesson learned…"
               >${escapeHtml(book.summary)}</textarea>
 
               <div class="summary-footer">
-                <div class="word-counter" id="countLabel_${book.id}">
+                <div class="word-counter" id="countLabel_${book.key}">
                   ${countWords(book.summary)} words · ${calculatePoints(book.summary)} pts
                 </div>
 
                 <button
                   class="btn btn-primary btn-inline"
-                  id="saveBtn_${book.id}"
+                  id="saveBtn_${book.key}"
                   type="button"
-                  onclick="saveSummary(${book.id})"
+                  onclick="saveSummary(${book.key})"
                 >
                   Save summary
                 </button>
@@ -1894,15 +1895,15 @@
                     <span>${book.pages.toLocaleString()} pages</span>
                     <span>Started ${escapeHtml(book.start)}</span>
                   </div>
-                  <div class="daily-result ${entry ? "saved" : ""}" id="dailyResult_${book.id}">
+                  <div class="daily-result ${entry ? "saved" : ""}" id="dailyResult_${book.key}">
                     ${entry ? `${pagesRead} pages recorded today` : "No pages recorded today"}
                   </div>
                 </div>
 
                 <div class="field">
-                  <label for="dailyStart_${book.id}">Starting page</label>
+                  <label for="dailyStart_${book.key}">Starting page</label>
                   <input
-                    id="dailyStart_${book.id}"
+                    id="dailyStart_${book.key}"
                     type="number"
                     min="1"
                     max="${book.pages || ""}"
@@ -1912,9 +1913,9 @@
                 </div>
 
                 <div class="field">
-                  <label for="dailyEnd_${book.id}">Ending page</label>
+                  <label for="dailyEnd_${book.key}">Ending page</label>
                   <input
-                    id="dailyEnd_${book.id}"
+                    id="dailyEnd_${book.key}"
                     type="number"
                     min="1"
                     max="${book.pages || ""}"
@@ -1925,9 +1926,9 @@
 
                 <button
                   class="btn btn-primary"
-                  id="dailySave_${book.id}"
+                  id="dailySave_${book.key}"
                   type="button"
-                  onclick="saveDailyReading(${book.id})"
+                  onclick="saveDailyReading(${book.key})"
                 >
                   ${entry ? "Update" : "Save"}
                 </button>
@@ -2107,9 +2108,14 @@
     }
 
     function buildPatchUrl(book) {
-      return hasValidNoKey
-        ? `${API_URL}/${encodeURIComponent(noKey)}/${encodeURIComponent(book.id)}`
-        : `${API_URL}/${encodeURIComponent(titleKey)}/${encodeURIComponent(book.lookupTitle ?? book.title)}`;
+      const duplicateId = localCache.some(item =>
+        item.key !== book.key && Number(item.sheetId) === Number(book.sheetId)
+      );
+      if (!hasValidNoKey || !book.sheetId || duplicateId) {
+        throw new Error('This book needs a unique number in the Google Sheet’s "No" column. Correct it and refresh the tracker.');
+      }
+
+      return `${API_URL}/${encodeURIComponent(noKey)}/${encodeURIComponent(book.sheetId)}`;
     }
 
     function canSaveGraphicNovel() {
@@ -2137,7 +2143,7 @@
       if (isGraphicNovel && !canSaveGraphicNovel()) return;
 
       const validIds = localCache
-        .map(book => Number(book.id))
+        .map(book => Number(book.sheetId))
         .filter(number => !Number.isNaN(number));
 
       const nextId = validIds.length
@@ -2145,10 +2151,10 @@
         : 1;
 
       const newBook = {
-        id: nextId,
+        key: nextBookKey++,
+        sheetId: String(nextId),
         year: yearValue,
         title: titleValue,
-        lookupTitle: titleValue,
         start: "",
         finish: "",
         pages: pagesValue,
@@ -2190,14 +2196,14 @@
         updateStatusBanner("Book added successfully.", "success");
         await fetchAllData(false);
       } catch (error) {
-        localCache = localCache.filter(book => book.id !== nextId);
+        localCache = localCache.filter(book => book.key !== newBook.key);
         renderAll();
         updateStatusBanner(`Add failed: ${error.message}`, "fault");
       }
     }
 
     async function stampDate(id, targetColumnType) {
-      const book = localCache.find(item => item.id === id);
+      const book = localCache.find(item => item.key === id);
       if (!book) return;
 
       const targetKey = targetColumnType === "Start" ? startKey : finishKey;
@@ -2243,7 +2249,7 @@
     }
 
     async function clearDate(id, targetColumnType) {
-      const book = localCache.find(item => item.id === id);
+      const book = localCache.find(item => item.key === id);
       if (!book) return;
 
       const confirmed = window.confirm(
@@ -2285,7 +2291,7 @@
     }
 
     async function saveDailyReading(id) {
-      const book = localCache.find(item => item.id === id);
+      const book = localCache.find(item => item.key === id);
       if (!book) return;
 
       const startPage = Number(document.getElementById(`dailyStart_${id}`).value);
@@ -2359,7 +2365,7 @@
     }
 
     async function saveSummary(id) {
-      const book = localCache.find(item => item.id === id);
+      const book = localCache.find(item => item.key === id);
       if (!book) return;
 
       const text = document.getElementById(`sumText_${id}`).value;
@@ -2401,10 +2407,10 @@
     }
 
     function editBook(id) {
-      const book = localCache.find(item => item.id === id);
+      const book = localCache.find(item => item.key === id);
       if (!book) return;
 
-      editingBookId = id;
+      editingBookKey = id;
 
       document.getElementById("editTitle").value = book.title || "";
       document.getElementById("editPages").value = book.pages || 0;
@@ -2423,7 +2429,7 @@
     function closeEditModal() {
       editModal.classList.remove("open");
       editModal.setAttribute("aria-hidden", "true");
-      editingBookId = null;
+      editingBookKey = null;
 
       const button = document.getElementById("editSaveBtn");
       button.disabled = false;
@@ -2431,8 +2437,11 @@
     }
 
     async function saveEditModal() {
-      const book = localCache.find(item => item.id === editingBookId);
-      if (!book) return;
+      const book = localCache.find(item => item.key === editingBookKey);
+      if (!book) {
+        alert("The tracker was refreshed. Reopen the book to edit its latest details.");
+        return;
+      }
 
       const nextTitle = document.getElementById("editTitle").value.trim();
       const nextPages = Number(document.getElementById("editPages").value || 0);
@@ -2517,7 +2526,7 @@
     }
 
     async function deleteBook(id) {
-      const book = localCache.find(item => item.id === id);
+      const book = localCache.find(item => item.key === id);
       if (!book) return;
 
       const confirmed = window.confirm(`Delete "${book.title}" from the tracker?`);
@@ -2525,7 +2534,7 @@
 
       const previous = [...localCache];
 
-      localCache = localCache.filter(item => item.id !== id);
+      localCache = localCache.filter(item => item.key !== id);
       renderAll();
       updateStatusBanner("Deleting book…", "sync");
 
