@@ -552,12 +552,69 @@ function shuffle(items) {
   }
   return result;
 }
+// Kokoro 82M (af_heart) recordings in the same order as the word bank.
+const wordAudio = new Map(words.map((entry, position) => [entry.word, position]));
+const audioClips = [[0,21222],[23622,22088],[48110,23809],[74319,21691],[98410,24078],[124888,23974],[151262,24534],[178196,19850],[200446,18467],[221313,23385],[247098,26325],[275823,19202],[297425,23202],[323027,17474],[342901,22484],[367785,26218],[396403,18794],[417597,21266],[441263,19929],[463592,22800],[488792,26644],[517836,21555],[541791,21557],[565748,24122],[592270,26096],[620766,20492],[643658,22169],[668227,22952],[693579,20913],[716892,24668],[743960,22256],[768616,26908],[797924,19963],[820287,22553],[845240,26031],[873671,22560],[898631,19483],[920514,19817],[942731,23745],[968876,24898],[996174,20242],[1018816,20843],[1042059,21257],[1065716,27368],[1095484,22827],[1120711,20995],[1144106,23802],[1170308,23985],[1196693,23088],[1222181,18501],[1243082,22862],[1268344,21014],[1291758,26362],[1320520,24604],[1347524,25977],[1375901,23748],[1402049,23013],[1427462,24303],[1454165,22097],[1478662,19580],[1500642,27409],[1530451,22336],[1555187,19646],[1577233,21316],[1600949,27331],[1630680,24423],[1657503,25152],[1685055,18396],[1705851,27837],[1736088,28282],[1766770,24019],[1793189,23669],[1819258,25176],[1846834,19511],[1868745,24322],[1895467,22218],[1920085,24917],[1947402,24040],[1973842,22473],[1998715,20229],[2021344,24263],[2048007,19636],[2070043,23266],[2095709,19415],[2117524,21002],[2140926,22202],[2165528,18144],[2186072,26401],[2214873,20939],[2238212,19917],[2260529,22460],[2285389,21535],[2309324,21052],[2332776,23385],[2358561,22458],[2383419,23766],[2409585,21941],[2433926,20605],[2456931,21621],[2480952,21076],[2504428,17358],[2524186,18764],[2545350,24619],[2572369,22448],[2597217,25884],[2625501,20030],[2647931,18262],[2668593,24772],[2695765,20438],[2718603,21799],[2742802,23524],[2768726,25045],[2796171,19445],[2818016,22541],[2842957,21658],[2867015,21862],[2891277,22281],[2915958,20274],[2938632,20358],[2961390,25579],[2989369,21789],[3013558,22226],[3038184,23897],[3064481,22221],[3089102,25292],[3116794,22379],[3141573,20599],[3164572,27436],[3194408,24643],[3221451,24759],[3248610,20639],[3271649,26809],[3300858,26438],[3329696,22279],[3354375,24364],[3381139,27104],[3410643,21444],[3434487,18854],[3455741,19270],[3477411,20668],[3500479,24205],[3527084,23186],[3552670,20456],[3575526,20659],[3598585,19890],[3620875,20631],[3643906,25758],[3672064,20814],[3695278,20191],[3717869,25713],[3745982,20570],[3768952,21622],[3792974,19533],[3814907,20950],[3838257,22364],[3863021,22997],[3888418,22273],[3913091,20949],[3936440,26940],[3965780,27131],[3995311,23213],[4020924,21826],[4045150,20709],[4068259,22173],[4092832,27110],[4122342,26028],[4150770,24800],[4177970,21144],[4201514,27590],[4231504,25364],[4259268,20045],[4281713,22486],[4306599,20956],[4329955,22039],[4354394,23274],[4380068,23471],[4405939,24798],[4433137,29305],[4464842,20683],[4487925,23075],[4513400,28105],[4543905,21717],[4568022,22804],[4593226,22299],[4617925,29438],[4649763,27900],[4680063,25118],[4707581,21234],[4731215,27511],[4761126,20836],[4784362,22399],[4809161,21557],[4833118,24742],[4860260,25229],[4887889,28155],[4918444,18531],[4939375,32208],[4973983,22292],[4998675,22894],[5023969,24144],[5050513,20089],[5073002,24272],[5099674,22949],[5125023,21130],[5148553,25377],[5176330,24994],[5203724,20643],[5226767,26204],[5255371,21006],[5278777,19422],[5300599,21699],[5324698,19436],[5346534,23235],[5372169,21577],[5396146,22100],[5420646,28678],[5451724,18904],[5473028,23651],[5499079,26375],[5527854,26613],[5556867,26540],[5585807,25132],[5613339,19732],[5635471,21305],[5659176,22309],[5683885,26440],[5712725,21388],[5736513,22303],[5761216,21277],[5784893,24186],[5811479,22385],[5836264,32533],[5871197,21022],[5894619,26565],[5923584,25917],[5951901,27615],[5981916,20809],[6005125,22114],[6029639,27448],[6059487,26184],[6088071,21140],[6111611,16614],[6130625,23781],[6156806,23329],[6182535,27655],[6212590,26515],[6241505,28015],[6271920,29178],[6303498,24833],[6330731,28157]];
+const sampleRate = 24000;
+let audioContext;
+let audioBufferPromise;
+let activeClip;
+let playbackRequest = 0;
+
+function stopReading() {
+  playbackRequest++;
+  if (activeClip) {
+    activeClip.stop();
+    activeClip = undefined;
+  }
+  window.speechSynthesis?.cancel();
+}
+
+async function hearWord(word) {
+  stopReading();
+  const request = playbackRequest;
+  const clip = audioClips[wordAudio.get(word)];
+  try {
+    if (!clip) throw new Error("No recording for this word");
+    audioContext ??= new AudioContext();
+    const resume = audioContext.resume();
+    if (!audioBufferPromise) {
+      message("audio-message", "Loading word audio…");
+      audioBufferPromise = fetch("words-kokoro.mp3").then(response => {
+        if (!response.ok) throw new Error("Could not load word audio");
+        return response.arrayBuffer();
+      }).then(bytes => audioContext.decodeAudioData(bytes)).catch(error => {
+        audioBufferPromise = undefined;
+        throw error;
+      });
+    }
+    const [buffer] = await Promise.all([audioBufferPromise, resume]);
+    if (request !== playbackRequest) return;
+    const source = audioContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audioContext.destination);
+    source.onended = () => {
+      source.disconnect();
+      if (activeClip === source) activeClip = undefined;
+    };
+    source.start(0, clip[0] / sampleRate, clip[1] / sampleRate);
+    activeClip = source;
+    message("audio-message", "");
+  } catch {
+    if (request !== playbackRequest) return;
+    speak(word);
+    if ("speechSynthesis" in window && "SpeechSynthesisUtterance" in window) {
+      message("audio-message", "Using the browser voice because the recording could not play.");
+    }
+  }
+}
+
 function speak(text) {
   if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
     message("audio-message", "Audio is unavailable in this browser. You can still use the clues.");
     return;
   }
-  speechSynthesis.cancel();
+  stopReading();
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.lang = "en-US";
   utterance.rate = .82;
@@ -581,7 +638,7 @@ function nextQuestion() {
   message("feedback", "");
   answer.value = "";
   byId("position").focus();
-  speak(quiz[index].word);
+  void hearWord(quiz[index].word);
 }
 function finishQuestion(isCorrect, revealed = false) {
   if (answered) return;
@@ -649,7 +706,7 @@ byId("start").addEventListener("click", () => {
   byId("quiz").hidden = false;
   nextQuestion();
 });
-byId("listen").addEventListener("click", () => speak(quiz[index].word));
+byId("listen").addEventListener("click", () => void hearWord(quiz[index].word));
 byId("letters").addEventListener("click", () => speak(Array.from(quiz[index].word).filter(character => /\p{L}/u.test(character)).map(character => character.toUpperCase()).join(", ")));
 byId("sentence").addEventListener("click", () => {
   message("clue", "Sentence: " + quiz[index].sentence);
@@ -679,7 +736,7 @@ byId("next").addEventListener("click", () => {
     nextQuestion();
     return;
   }
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  stopReading();
   byId("quiz").hidden = true;
   byId("home").hidden = false;
   byId("home-title").textContent = "Quiz complete";
